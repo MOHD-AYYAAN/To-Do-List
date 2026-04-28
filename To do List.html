@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Viewport meta ensures proper scaling on all device sizes -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>To Do List</title>
+
+  <!-- Outfit: modern geometric sans-serif for headings and body text -->
+  <!-- IBM Plex Mono: monospace font used for stats/counters to give them a data-like feel -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome: icon library used for the logo icon, checkmarks, delete buttons, and info icon -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+  <style>
+    /* ================================================================
+       DESIGN TOKENS — Single source of truth for all colors, spacing,
+       radii, and font stacks. Changing any value here updates the
+       entire page consistently.
+       ================================================================ */
+    :root {
+      --bg: #0e0f11;             /* Deepest background color */
+      --bg-sub: #141519;         /* Slightly lighter background */
+      --surface: #1a1c21;        /* Card/task item background */
+      --surface-hover: #22252b;  /* Card background on hover — lighter for feedback */
+      --fg: #e8e4df;             /* Primary text color — warm off-white */
+      --fg-dim: #b0aaa0;         /* Secondary text — muted warm gray */
+      --muted: #625d56;          /* Tertiary text — labels, timestamps, placeholders */
+      --accent: #e2a93b;         /* Primary accent — warm gold, used for checkboxes, buttons, highlights */
+      --accent-soft: rgba(226, 169, 59, 0.10);   /* Accent at 10% opacity — subtle backgrounds */
+      --accent-glow: rgba(226, 169, 59, 0.18);   /* Accent at 18% opacity — glow/shadow effects */
+      --red: #ef6461;            /* Danger/delete color — coral red */
+      --red-soft: rgba(239, 100, 97, 0.10);      /* Red at 10% — delete button hover background */
+      --red-glow: rgba(239, 100, 97, 0.15);      /* Red at 15% — alert modal glow */
+      --red-deep: #d94442;      /* Darker red for the delete confirmation button */
+      --green: #5cc9a7;          /* Success/health color — mint green */
+      --green-soft: rgba(92, 201, 167, 0.10);    /* Green at 10% — health tag background */
+      --border: #27292f;         /* Default border color — subtle dark line */
+      --border-lit: #35383f;     /* Brighter border — used on hover states and checkbox defaults */
+      --radius: 14px;            /* Large border radius — cards, inputs, buttons */
+      --radius-sm: 8px;          /* Small border radius — tags, small buttons */
+      --font: 'Outfit', sans-serif;    /* Primary UI font */
+      --mono: 'IBM Plex Mono', monospace; /* Monospace font for stats */
+    }
+
+    /* Universal box-sizing reset — ensures padding/border are included in element width/height */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ================================================================
+       BASE BODY STYLES — Flexbox centers the container horizontally.
+       Padding provides breathing room; min-height ensures full viewport
+       coverage. overflow-x: hidden prevents horizontal scroll from
+       the animated background orbs.
+       ================================================================ */
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px 80px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* ================================================================
+       BACKGROUND ATMOSPHERE — Two radial gradient orbs that float
+       slowly using CSS keyframe animations. They create a subtle
+       colored glow in the background without any images.
+       pointer-events: none ensures they never block clicks.
+       ================================================================ */
+
+    /* First orb: warm gold, positioned top-right, 500×500px with heavy blur */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -20%;
+      right: -10%;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(226,169,59,0.05) 0%, transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 22s ease-in-out infinite alternate;
+    }
+
+    /* Second orb: cool green, positioned bottom-left, 400×400px, drifts in reverse */
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -15%;
+      left: -8%;
+      width: 400px;
+      height: 400px;
+      background: radial-gradient(circle, rgba(92,201,167,0.04) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 28s ease-in-out infinite alternate-reverse;
+    }
+
+    /* Drift animation: translates and scales the orbs gently */
+    @keyframes drift {
+      0%   { transform: translate(0, 0) scale(1); }
+      50%  { transform: translate(20px, -15px) scale(1.08); }
+      100% { transform: translate(-15px, 20px) scale(0.95); }
+    }
+
+    /* ================================================================
+       DOT GRID — A fixed repeating radial-gradient pattern that
+       creates a subtle dot matrix texture over the background.
+       At 4% opacity it's barely visible but adds depth.
+       ================================================================ */
+    .bg-dots {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.04;
+      background-image: radial-gradient(circle, var(--fg) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* ================================================================
+       MAIN CONTAINER — Constrained to 520px max-width, centered
+       by the parent flexbox. z-index: 1 ensures content sits above
+       the background layers (which are z-index: 0).
+       ================================================================ */
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    /* ================================================================
+       HEADER — Centered text block with logo mark, title, and
+       subtitle. The title uses a gradient text effect via
+       background-clip: text for the "Docket" word.
+       ================================================================ */
+    .header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    /* Logo: gold gradient square with rounded corners and a pulsing glow shadow */
+    .logo-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), #c78a20);
+      color: var(--bg);
+      font-size: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 6px 24px var(--accent-glow);
+      animation: logoPulse 4s ease-in-out infinite;
+    }
+
+    /* Logo glow oscillates between two intensities every 4 seconds */
+    @keyframes logoPulse {
+      0%, 100% { box-shadow: 0 6px 24px var(--accent-glow); }
+      50%      { box-shadow: 0 6px 36px rgba(226,169,59,0.3); }
+    }
+
+    .header h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    /* Gradient text effect: background is clipped to the text shape,
+       making "Docket" render as a gold-to-light-gold gradient */
+    .header h1 span {
+      background: linear-gradient(135deg, var(--accent), #f0c95e);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header p {
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 400;
+    }
+
+    /* ================================================================
+       TASK FORM — Flex row with input and submit button.
+       ================================================================ */
+    .add-form {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    /* Text input: dark surface background, transitions to gold border on focus */
+    .add-form input[type="text"] {
+      flex: 1;
+      padding: 14px 18px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .add-form input[type="text"]::placeholder {
+      color: var(--muted);
+    }
+
+    /* Focus state: gold border + soft gold glow ring */
+    .add-form input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    /* Submit button: gold gradient matching the logo */
+    .add-form button[type="submit"] {
+      padding: 0 24px;
+      background: linear-gradient(135deg, var(--accent), #c78a20);
+      border: none;
+      border-radius: var(--radius);
+      color: var(--bg);
+      font-family: var(--font);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.3s;
+      white-space: nowrap;
+    }
+
+    /* Hover: lifts up 1px and gains a glow shadow */
+    .add-form button[type="submit"]:hover {
+      box-shadow: 0 4px 20px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    /* Active/press: scales down slightly for tactile feedback */
+    .add-form button[type="submit"]:active {
+      transform: scale(0.97);
+    }
+
+    /* ================================================================
+       CATEGORY CHIPS — Selectable pill buttons for task categories.
+       ================================================================ */
+    .chips-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      padding: 5px 14px;
+      border-radius: 100px;
+      border: 1.5px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip i { font-size: 10px; }
+
+    .chip:hover {
+      border-color: var(--border-lit);
+      color: var(--fg-dim);
+    }
+
+    .chip.selected[data-cat="work"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .chip.selected[data-cat="personal"] {
+      border-color: var(--red);
+      background: var(--red-soft);
+      color: var(--red);
+    }
+    .chip.selected[data-cat="health"] {
+      border-color: var(--green);
+      background: var(--green-soft);
+      color: var(--green);
+    }
+    .chip.selected[data-cat="errands"] {
+      border-color: #a78bfa;
+      background: rgba(167,139,250,0.10);
+      color: #a78bfa;
+    }
+
+    /* ================================================================
+       STATS BAR — Live task counts and progress bar.
+       ================================================================ */
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      margin-bottom: 16px;
+    }
+
+    .stat-group {
+      display: flex;
+      gap: 16px;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .stat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .stat-dot.amber { background: var(--accent); }
+    .stat-dot.green { background: var(--green); }
+
+    .stat-num { font-weight: 600; }
+    .stat-num.amber { color: var(--accent); }
+    .stat-num.green { color: var(--green); }
+
+    .progress-mini {
+      width: 80px;
+      height: 5px;
+      background: var(--border);
+      border-radius: 100px;
+      overflow: hidden;
+    }
+
+    .progress-mini-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      border-radius: 100px;
+      transition: width 0.4s ease;
+    }
+
+    /* ================================================================
+       TASK LIST — Vertical flex column container for tasks.
+       ================================================================ */
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* ================================================================
+       TASK ITEM — Core card component with checkbox, label, tag,
+       edit button, and delete button.
+       ================================================================ */
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      transition: background 0.25s, border-color 0.25s, opacity 0.4s;
+      position: relative;
+    }
+
+    .task-item.entering {
+      animation: taskSlideIn 0.35s ease both;
+    }
+
+    @keyframes taskSlideIn {
+      from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .task-item.removing {
+      animation: taskSlideOut 0.35s ease forwards;
+    }
+
+    @keyframes taskSlideOut {
+      to {
+        opacity: 0;
+        transform: translateX(40px) scale(0.95);
+        max-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        margin-bottom: -6px;
+        border-width: 0;
+        overflow: hidden;
+      }
+    }
+
+    .task-item:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-lit);
+    }
+
+    /* ================================================================
+       PENDING DELETE STATE — Applied while the confirmation modal is
+       open. The task visually dims to indicate it's awaiting a
+       decision. pointer-events: none prevents further interactions
+       (editing, double-click, another delete click) while the modal
+       is visible.
+       ================================================================ */
+    .task-item.pending-delete {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    /* Hide the left accent bar during pending delete */
+    .task-item.pending-delete::before { opacity: 0 !important; }
+
+    /* Hide edit and delete buttons during pending delete */
+    .task-item.pending-delete .task-del { opacity: 0 !important; }
+    .task-item.pending-delete .task-edit { opacity: 0 !important; }
+
+    /* ================================================================
+       EDITING STATE — Highlighted border when editing a task.
+       ================================================================ */
+    .task-item.editing {
+      border-color: var(--accent);
+      background: rgba(226, 169, 59, 0.04);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .task-item.editing::before { opacity: 0 !important; }
+    .task-item.editing .task-del { opacity: 0 !important; pointer-events: none !important; }
+    .task-item.editing .task-edit { opacity: 0 !important; pointer-events: none !important; }
+
+    /* Left accent bar on hover */
+    .task-item::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .task-item:hover::before { opacity: 1; }
+
+    /* Fade row when checked */
+    .task-item:has(.task-check input:checked) { opacity: 0.5; }
+    .task-item.editing:has(.task-check input:checked) { opacity: 1; }
+
+    /* ================================================================
+       CUSTOM CHECKBOX — Invisible input + visible box + icon.
+       ================================================================ */
+    .task-check {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .task-check input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      z-index: 2;
+    }
+
+    .task-check .box {
+      position: absolute;
+      inset: 0;
+      border: 2px solid var(--border-lit);
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+    }
+
+    .task-check .box i {
+      font-size: 10px;
+      color: var(--bg);
+      opacity: 0;
+      transform: scale(0) rotate(-15deg);
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .task-check input:checked + .box {
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .task-check input:checked + .box i {
+      opacity: 1;
+      transform: scale(1) rotate(0);
+    }
+
+    .task-check input:focus-visible + .box {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ================================================================
+       TASK LABEL — Clickable text, hidden during editing.
+       ================================================================ */
+    .task-label {
+      flex: 1;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--fg);
+      line-height: 1.4;
+      cursor: pointer;
+      transition: color 0.3s, text-decoration-color 0.3s;
+      user-select: none;
+      word-break: break-word;
+    }
+
+    .task-item.editing .task-label { display: none; }
+
+    .task-check input:checked ~ .task-label {
+      color: var(--muted);
+      text-decoration: line-through;
+      text-decoration-color: var(--muted);
+      text-decoration-thickness: 1.5px;
+    }
+
+    .task-check input:checked ~ .task-del { opacity: 0 !important; pointer-events: none !important; }
+    .task-check input:checked ~ .task-edit { opacity: 0 !important; pointer-events: none !important; }
+
+    /* ================================================================
+       INLINE EDIT INPUT — Replaces label during editing.
+       ================================================================ */
+    .task-edit-input {
+      flex: 1;
+      padding: 4px 0;
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px solid var(--accent);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 0.9rem;
+      font-weight: 500;
+      line-height: 1.4;
+      outline: none;
+      word-break: break-word;
+      caret-color: var(--accent);
+    }
+
+    /* ================================================================
+       CATEGORY TAGS — Colored pill badges.
+       ================================================================ */
+    .task-tag {
+      padding: 3px 10px;
+      border-radius: 100px;
+      font-size: 0.62rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .tag-work { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(226,169,59,0.15); }
+    .tag-personal { background: var(--red-soft); color: var(--red); border: 1px solid rgba(239,100,97,0.12); }
+    .tag-health { background: var(--green-soft); color: var(--green); border: 1px solid rgba(92,201,167,0.12); }
+    .tag-errands { background: rgba(167,139,250,0.10); color: #a78bfa; border: 1px solid rgba(167,139,250,0.12); }
+
+    /* ================================================================
+       EDIT BUTTON — Pencil icon, revealed on hover.
+       ================================================================ */
+    .task-edit {
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 12px;
+      flex-shrink: 0;
+      opacity: 0;
+      transition: all 0.2s;
+    }
+
+    .task-item:hover .task-edit { opacity: 1; }
+    .task-edit:hover { background: var(--accent-soft); color: var(--accent); }
+    .task-edit:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    /* ================================================================
+       DELETE BUTTON — X icon, revealed on hover.
+       ================================================================ */
+    .task-del {
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 12px;
+      flex-shrink: 0;
+      opacity: 0;
+      transition: all 0.2s;
+    }
+
+    .task-item:hover .task-del { opacity: 1; }
+    .task-del:hover { background: var(--red-soft); color: var(--red); }
+    .task-del:focus-visible { opacity: 1; outline: 2px solid var(--red); outline-offset: 1px; }
+
+    /* ================================================================
+       SECTION DIVIDERS — Category headings with extending line.
+       ================================================================ */
+    .section-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      padding: 0 4px;
+      margin: 20px 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .section-label:first-child { margin-top: 0; }
+
+    /* ================================================================
+       EMPTY STATE — Shown when no tasks remain.
+       ================================================================ */
+    .empty-state {
+      text-align: center;
+      padding: 56px 20px;
+      animation: fadeUp 0.4s ease;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .empty-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      color: var(--border-lit);
+    }
+
+    .empty-state h3 { font-size: 1rem; font-weight: 600; color: var(--fg-dim); margin-bottom: 4px; }
+    .empty-state p { font-size: 0.84rem; color: var(--muted); }
+    .hidden { display: none !important; }
+
+    /* ================================================================
+       TOAST NOTIFICATION — Brief popup at the bottom for non-delete
+       actions (add, edit, complete).
+       ================================================================ */
+    .toast-area {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 10px 20px;
+      background: var(--surface-hover);
+      border: 1px solid var(--border-lit);
+      border-radius: var(--radius-sm);
+      color: var(--fg-dim);
+      font-size: 0.82rem;
+      font-weight: 500;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+      animation: toastIn 0.3s ease, toastOut 0.3s ease 1.7s forwards;
+      pointer-events: auto;
+    }
+
+    .toast i { margin-right: 8px; }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes toastOut {
+      to { opacity: 0; transform: translateY(8px); }
+    }
+
+    /* ================================================================
+       ALERT MODAL — A centered confirmation dialog that appears when a
+       task delete is requested. Unlike a simple notification, this is a
+       MODAL that blocks page interaction and requires an explicit choice:
+       "Delete" to confirm or "Don't Delete" to cancel.
+
+       STRUCTURE:
+       .alert-overlay  — Full-screen backdrop, dims everything behind
+         .alert-modal   — The actual dialog card
+           .alert-icon  — Red circle with trash icon
+           .alert-title — "Delete Task?" heading
+           .alert-msg   — The name of the task being deleted
+           .alert-btns  — Two-button row
+             .alert-dont-delete — Outline "Don't Delete" button (cancels)
+             .alert-delete-btn  — Solid red "Delete" button (confirms)
+       ================================================================ */
+
+    /* Full-screen backdrop: covers everything, dims the background */
+    .alert-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: alertOverlayIn 0.25s ease;
+    }
+
+    @keyframes alertOverlayIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .alert-overlay.closing {
+      animation: alertOverlayOut 0.2s ease forwards;
+    }
+
+    @keyframes alertOverlayOut {
+      to { opacity: 0; }
+    }
+
+    /* The dialog card itself */
+    .alert-modal {
+      background: var(--surface);
+      border: 1px solid var(--border-lit);
+      border-radius: 20px;
+      padding: 32px 28px 24px;
+      max-width: 380px;
+      width: 100%;
+      text-align: center;
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.5),
+        0 0 0 1px rgba(255,255,255,0.03) inset,
+        0 0 40px var(--red-glow);
+      animation: alertModalIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes alertModalIn {
+      from { opacity: 0; transform: scale(0.9) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .alert-overlay.closing .alert-modal {
+      animation: alertModalOut 0.2s ease forwards;
+    }
+
+    @keyframes alertModalOut {
+      to { opacity: 0; transform: scale(0.95) translateY(5px); }
+    }
+
+    /* Red circle with trash icon — danger indicator */
+    .alert-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 100, 97, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: var(--red);
+      animation: alertIconPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes alertIconPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 100, 97, 0.15); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 100, 97, 0); }
+    }
+
+    /* Alert title — "Delete Task?" as a question to prompt a decision */
+    .alert-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--fg);
+      margin-bottom: 6px;
+    }
+
+    /* Alert message — shows the name of the task being considered for deletion */
+    .alert-msg {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+      word-break: break-word;
+    }
+
+    /* The task name highlighted in red */
+    .alert-task-name {
+      color: var(--red);
+      font-weight: 600;
+      display: block;
+      margin-top: 4px;
+      font-size: 0.88rem;
+    }
+
+    /* ================================================================
+       ALERT BUTTONS — Two-button row: "Don't Delete" and "Delete".
+       Uses flexbox with gap so they sit side by side.
+       On very small screens the gap shrinks and padding adjusts.
+       ================================================================ */
+    .alert-btns {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    /* ================================================================
+       "DON'T DELETE" BUTTON — Outline/ghost style to signal it's the
+       safe, non-destructive option. Low visual weight so the red
+       "Delete" button draws more attention (common UX pattern: the
+       destructive action should look more prominent).
+       ================================================================ */
+    .alert-dont-delete {
+      flex: 1;
+      padding: 10px 16px;
+      background: transparent;
+      border: 1.5px solid var(--border-lit);
+      border-radius: var(--radius);
+      color: var(--fg-dim);
+      font-family: var(--font);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    /* Hover: slightly brighter border and text */
+    .alert-dont-delete:hover {
+      border-color: var(--fg-dim);
+      color: var(--fg);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    /* Active/press: subtle dark press feedback */
+    .alert-dont-delete:active {
+      transform: scale(0.97);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Focus-visible for keyboard accessibility */
+    .alert-dont-delete:focus-visible {
+      outline: 2px solid var(--fg-dim);
+      outline-offset: 2px;
+    }
+
+    /* ================================================================
+       "DELETE" BUTTON — Solid red background to visually signal danger.
+       It's the visually "heavier" button, drawing the eye more than
+       the outline "Don't Delete" button (UX principle: destructive
+       actions should be visually distinct and hard to miss).
+       ================================================================ */
+    .alert-delete-btn {
+      flex: 1;
+      padding: 10px 16px;
+      background: linear-gradient(135deg, var(--red), var(--red-deep));
+      border: none;
+      border-radius: var(--radius);
+      color: #ffffff;
+      font-family: var(--font);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.3s;
+      white-space: nowrap;
+    }
+
+    /* Hover: darker shadow for weight */
+    .alert-delete-btn:hover {
+      box-shadow: 0 4px 20px rgba(239, 100, 97, 0.25);
+      transform: translateY(-1px);
+    }
+
+    /* Active/press: subtle scale-down */
+    .alert-delete-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Focus-visible for keyboard accessibility */
+    .alert-delete-btn:focus-visible {
+      outline: 2px solid var(--red);
+      outline-offset: 3px;
+    }
+
+    /* ================================================================
+       FOOTER — Keyboard navigation hints.
+       ================================================================ */
+    .app-footer {
+      text-align: center;
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.72rem;
+      opacity: 0.5;
+    }
+
+    .app-footer kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.66rem;
+    }
+
+    /* ================================================================
+       RESPONSIVE — Large phones / small tablets (≤560px)
+       ================================================================ */
+    @media (max-width: 560px) {
+      body { padding: 20px 12px 60px; }
+      .header h1 { font-size: 1.6rem; }
+      .add-form { flex-direction: column; gap: 8px; }
+      .add-form button[type="submit"] { padding: 14px; }
+      .stat-group { gap: 10px; }
+      .stat-item { font-size: 0.72rem; }
+      .task-tag { display: none; }
+      .task-del, .task-edit { opacity: 0.5; }
+      .task-item { padding: 12px 14px; gap: 12px; }
+      /* Reduce modal padding and icon size on small screens */
+      .alert-modal { padding: 28px 20px 20px; }
+      .alert-icon { width: 48px; height: 48px; font-size: 18px; }
+      /* Reduce button gap and font size */
+      .alert-btns { gap: 8px; }
+      .alert-dont-delete, .alert-delete-btn { font-size: 0.82rem; padding: 10px 12px; }
+    }
+
+    /* ================================================================
+       RESPONSIVE — Very small screens (≤360px)
+       ================================================================ */
+    @media (max-width: 360px) {
+      .header h1 { font-size: 1.35rem; }
+      .logo-mark { width: 44px; height: 44px; font-size: 17px; }
+      .stats-bar { flex-direction: column; align-items: flex-start; gap: 10px; }
+      /* Stack buttons vertically on very narrow screens */
+      .alert-btns { flex-direction: column; }
+      .alert-dont-delete, .alert-delete-btn { width: 100%; text-align: center; }
+    }
+
+    /* ================================================================
+       RESPONSIVE — Tablets and up (≥768px)
+       ================================================================ */
+    @media (min-width: 768px) {
+      body { padding: 56px 16px 100px; }
+      .header { margin-bottom: 44px; }
+      .header h1 { font-size: 2.4rem; }
+      .task-item { padding: 16px 20px; gap: 16px; }
+      .task-label { font-size: 0.95rem; }
+      .alert-modal { max-width: 400px; padding: 36px 32px 28px; }
+      .alert-dont-delete, .alert-delete-btn { font-size: 0.88rem; padding: 12px 20px; }
+    }
+
+    /* ================================================================
+       REDUCED MOTION — Respects OS-level accessibility preference
+       ================================================================ */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Shake animation for empty input validation */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translate: 2px); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background texture layer -->
+  <div class="bg-dots" aria-hidden="true"></div>
+
+  <div class="container">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="logo-mark" aria-hidden="true">
+        <i class="fa-solid fa-list-check"></i>
+      </div>
+      <h1>Just <span>Docket</span></h1>
+      <p>Add, edit, complete, and delete tasks</p>
+    </header>
+
+    <!-- Add Task Form -->
+    <form class="add-form" id="addForm" aria-label="Add new task">
+      <input type="text" id="taskInput" placeholder="What needs to be done?" aria-label="Task description" maxlength="200" autocomplete="off">
+      <button type="submit"><i class="fa-solid fa-plus" style="margin-right:6px"></i>Add</button>
+    </form>
+
+    <!-- Category Chips -->
+    <div class="chips-row" id="chipsRow" role="radiogroup" aria-label="Task category">
+      <button class="chip selected" data-cat="work" type="button" role="radio" aria-checked="true"><i class="fa-solid fa-briefcase"></i>Work</button>
+      <button class="chip" data-cat="personal" type="button" role="radio" aria-checked="false"><i class="fa-solid fa-heart"></i>Personal</button>
+      <button class="chip" data-cat="health" type="button" role="radio" aria-checked="false"><i class="fa-solid fa-dumbbell"></i>Health</button>
+      <button class="chip" data-cat="errands" type="button" role="radio" aria-checked="false"><i class="fa-solid fa-bag-shopping"></i>Errands</button>
+    </div>
+
+    <!-- Stats Bar -->
+    <div class="stats-bar">
+      <div class="stat-group">
+        <div class="stat-item">
+          <span class="stat-dot amber"></span>
+          <span class="stat-num amber" id="pendingNum">0</span> pending
+        </div>
+        <div class="stat-item">
+          <span class="stat-dot green"></span>
+          <span class="stat-num green" id="totalNum">0</span> total
+        </div>
+      </div>
+      <div class="progress-mini" aria-hidden="true">
+        <div class="progress-mini-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- Task List -->
+    <div class="task-list" id="taskList" role="list" aria-label="Task list">
+
+      <div class="section-label">Work</div>
+
+      <div class="task-item" role="listitem" data-cat="work">
+        <label class="task-check">
+          <input type="checkbox" aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Finalize Q4 budget proposal</label>
+        <span class="task-tag tag-work">Work</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="task-item" role="listitem" data-cat="work">
+        <label class="task-check">
+          <input type="checkbox" aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Review pull requests from frontend team</label>
+        <span class="task-tag tag-work">Work</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="task-item" role="listitem" data-cat="work">
+        <label class="task-check">
+          <input type="checkbox" checked aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Send weekly standup notes to leads</label>
+        <span class="task-tag tag-work">Work</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="section-label">Personal</div>
+
+      <div class="task-item" role="listitem" data-cat="personal">
+        <label class="task-check">
+          <input type="checkbox" aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Pick up dry cleaning before 6 PM</label>
+        <span class="task-tag tag-personal">Personal</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="section-label">Health</div>
+
+      <div class="task-item" role="listitem" data-cat="health">
+        <label class="task-check">
+          <input type="checkbox" aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Morning run — 5km at the park</label>
+        <span class="task-tag tag-health">Health</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="task-item" role="listitem" data-cat="health">
+        <label class="task-check">
+          <input type="checkbox" checked aria-label="Mark complete">
+          <div class="box"><i class="fa-solid fa-check"></i></div>
+        </label>
+        <label class="task-label">Meal prep for the week</label>
+        <span class="task-tag tag-health">Health</span>
+        <button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>
+        <button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state hidden" id="emptyState">
+      <div class="empty-icon"><i class="fa-regular fa-clipboard"></i></div>
+      <h3>All clear</h3>
+      <p>Add a task above to get started.</p>
+    </div>
+
+    <!-- Toast Area (for non-delete notifications) -->
+    <div class="toast-area" id="toastArea" aria-live="polite"></div>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <kbd>Enter</kbd> to add &middot; <kbd>Double-click</kbd> or pencil to edit &middot; Click to check &middot; Hover to delete
+    </footer>
+
+  </div>
+
+  <!-- ============================================================
+       JAVASCRIPT — Handles insert, edit, delete, and update.
+       Delete now shows a CONFIRMATION MODAL with "Delete" and
+       "Don't Delete" buttons instead of a simple notification.
+       ============================================================ -->
+  <script>
+    /* DOM References */
+    var addForm = document.getElementById('addForm');
+    var taskInput = document.getElementById('taskInput');
+    var taskList = document.getElementById('taskList');
+    var chipsRow = document.getElementById('chipsRow');
+    var pendingNum = document.getElementById('pendingNum');
+    var totalNum = document.getElementById('totalNum');
+    var progressFill = document.getElementById('progressFill');
+    var emptyState = document.getElementById('emptyState');
+    var toastArea = document.getElementById('toastArea');
+    var chips = chipsRow.querySelectorAll('.chip');
+
+    var categoryOrder = ['work', 'personal', 'health', 'errands'];
+
+    function getSelectedCategory() {
+      for (var i = 0; i < chips.length; i++) {
+        if (chips[i].classList.contains('selected')) {
+          return chips[i].getAttribute('data-cat');
+        }
+      }
+      return 'work';
+    }
+
+    function capitalize(str) {
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function escapeHTML(str) {
+      var div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    /* ==============================================================
+       HELPER: Show toast — Used for non-delete notifications.
+       =============================================================== */
+    function showToast(message, iconClass) {
+      iconClass = iconClass || 'fa-circle-info';
+      var toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.innerHTML = '<i class="fa-solid ' + iconClass + '"></i>' + escapeHTML(message);
+      toastArea.appendChild(toast);
+      setTimeout(function() {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 2100);
+    }
+
+    /* ==============================================================
+       CORE: Show Confirmation Alert — Displays a modal with "Delete" and
+       "Don't Delete" buttons when a task delete is requested.
+       
+       HOW IT WORKS:
+       1. The task gets a .pending-delete class (dims it to 35% opacity,
+          disables all interactions — edit, double-click, another delete)
+       2. The modal appears with the task name and two buttons
+       3. "Don't Delete" — removes .pending-delete, closes modal, task is
+          restored to its normal state (nothing else happens)
+       4. "Delete" — removes .pending-delete, triggers the slide-out
+          animation, waits for it to finish, then removes the task from
+          the DOM and updates stats
+       
+       This gives the user a clear chance to cancel before any
+       irreversible action happens.
+       
+       WHY TWO BUTTONS INSTEAD OF "OK":
+       "OK" implies acknowledgment, not a choice. "Delete" and "Don't Delete"
+       explicitly present the two possible outcomes, which is the standard
+       pattern for destructive confirmation dialogs (matching native
+       browser confirm() behavior).
+       =============================================================== */
+    function showDeleteAlert(taskName, item) {
+      /* Create the full-screen backdrop overlay */
+      var overlay = document.createElement('div');
+      overlay.className = 'alert-overlay';
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Delete task confirmation');
+
+      /* Build the modal card with two buttons */
+      overlay.innerHTML =
+        '<div class="alert-modal">' +
+          '<div class="alert-icon" aria-hidden="true"><i class="fa-solid fa-trash-can"></i></div>' +
+          '<div class="alert-title">Delete Task?</div>' +
+          '<div class="alert-msg">This action cannot be undone.' +
+            '<span class="alert-task-name">' + escapeHTML(taskName) + '</span>' +
+          '</div>' +
+          /* Two-button row: Don't Delete (outline) + Delete (solid red) */
+          '<div class="alert-btns">' +
+            '<button class="alert-dont-delete" type="button">Don\'t Delete</button>' +
+            '<button class="alert-delete-btn" type="button"><i class="fa-solid fa-trash-can" style="margin-right:6px"></i>Delete</button>' +
+          '</div>' +
+        '</div>';
+
+      /* --------------------------------------------------------
+         HELPER: Close the modal — plays exit animation and removes
+         the overlay. Does NOT perform any task operation.
+         -------------------------------------------------------- */
+      function closeModal() {
+        if (overlay.classList.contains('closing')) return;
+        overlay.classList.add('closing');
+        setTimeout(function() {
+          if (overlay.parentNode) {
+            overlay.parentNode.removeChild(overlay);
+          }
+        }, 220);
+      }
+
+      /* --------------------------------------------------------
+         ACTION: Don't Delete — Removes the pending state from the
+         task, closes the modal. The task remains untouched.
+         -------------------------------------------------------- */
+      var dontDeleteBtn = overlay.querySelector('.alert-dont-delete');
+      dontDeleteBtn.addEventListener('click', function() {
+        /* Remove the pending-delete visual state to restore the task */
+        item.classList.remove('pending-delete');
+        closeModal();
+      });
+
+      /* --------------------------------------------------------
+         ACTION: Delete — Confirms deletion. Triggers the slide-out
+         animation, waits for it to finish, then removes the task from
+         the DOM and updates stats. Finally closes the modal.
+         -------------------------------------------------------- */
+      var deleteBtn = overlay.querySelector('.alert-delete-btn');
+      deleteBtn.addEventListener('click', function() {
+        /* Remove pending state (so the animation isn't blocked by CSS) */
+        item.classList.remove('pending-delete');
+
+        /* Trigger the slide-out animation */
+        item.classList.add('removing');
+
+        /* Wait for animation, then clean up */
+        setTimeout(function() {
+          /* Remove the task from the DOM */
+          if (item.parentNode) {
+            item.parentNode.removeChild(item);
+          }
+
+          /* Clean up orphaned section dividers */
+          cleanUpDividers(item.getAttribute('data-cat'));
+
+          /* Recalculate stats */
+          updateStats();
+
+          /* Close the modal */
+          closeModal();
+        }, 350);
+      });
+
+      /* --------------------------------------------------------
+         EVENT: Backdrop click — clicking outside the modal card also
+         triggers "Don't Delete" (safe default for modal dialogs)
+         -------------------------------------------------------- */
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) {
+          /* Treat backdrop click as "Don't Delete" — safe default */
+          item.classList.remove('pending-delete');
+          closeModal();
+        }
+      });
+
+      /* --------------------------------------------------------
+         EVENT: Keyboard — Escape triggers "Don't Delete", Enter
+         focuses the delete button (so the user can press Enter to
+         confirm without moving the mouse). Tab navigates between
+         the two buttons naturally.
+         -------------------------------------------------------- */
+      overlay.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          item.classList.remove('pending-delete');
+          closeModal();
+        } else if (e.key === 'Tab') {
+          /* Let Tab do its natural focus cycling between the two buttons */
+          return;
+        }
+      });
+
+      /* Append to body so it covers the full viewport */
+      document.body.appendChild(overlay);
+
+      /* Focus the "Don't Delete" button by default — it's the safe option
+         and should be the pre-selected choice (matching native confirm()
+         behavior where "Cancel" is the default focused button) */
+      dontDeleteBtn.focus();
+    }
+
+    /* ==============================================================
+       CORE: Update Stats — Recalculates pending, total, progress.
+       =============================================================== */
+    function updateStats() {
+      var allTasks = taskList.querySelectorAll('.task-item');
+      var total = allTasks.length;
+      var pending = 0;
+
+      for (var i = 0; i < allTasks.length; i++) {
+        var checkbox = allTasks[i].querySelector('.task-check input');
+        if (checkbox && !checkbox.checked) {
+          pending++;
+        }
+      }
+
+      pendingNum.textContent = pending;
+      totalNum.textContent = total;
+
+      var completed = total - pending;
+      var percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+      progressFill.style.width = percent + '%';
+
+      if (total === 0) {
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+      }
+    }
+
+    /* ==============================================================
+       CORE: Find Insert Position — Where to insert a new task.
+       =============================================================== */
+    function findInsertPosition(category) {
+      var children = taskList.children;
+      var foundDivider = false;
+      var insertAfter = null;
+
+      for (var i = 0; i < children.length; i++) {
+        var child = children[i];
+        if (child.classList.contains('section-label')) {
+          var labelCat = child.textContent.trim().toLowerCase();
+          if (labelCat === category) {
+            foundDivider = true;
+            insertAfter = child;
+          } else if (foundDivider) {
+            return { before: child, dividerExisted: true };
+          }
+        } else if (foundDivider && child.classList.contains('task-item')) {
+          insertAfter = child;
+        }
+      }
+
+      if (foundDivider) {
+        return { after: insertAfter, dividerExisted: true };
+      }
+
+      var newDivider = createSectionDivider(category);
+      var catIndex = categoryOrder.indexOf(category);
+
+      for (var j = 0; j < children.length; j++) {
+        var c = children[j];
+        if (c.classList.contains('section-label')) {
+          var cCat = c.textContent.trim().toLowerCase();
+          var cIndex = categoryOrder.indexOf(cCat);
+          if (cIndex > catIndex) {
+            taskList.insertBefore(newDivider, c);
+            return { after: newDivider, dividerExisted: false };
+          }
+        }
+      }
+
+      taskList.appendChild(newDivider);
+      return { after: newDivider, dividerExisted: false };
+    }
+
+    function createSectionDivider(category) {
+      var divider = document.createElement('div');
+      divider.className = 'section-label';
+      divider.textContent = capitalize(category);
+      return divider;
+    }
+
+    /* ==============================================================
+       CORE: Insert Task — Creates and inserts a new task element.
+       =============================================================== */
+    function insertTask(text, category) {
+      var item = document.createElement('div');
+      item.className = 'task-item entering';
+      item.setAttribute('role', 'listitem');
+      item.setAttribute('data-cat', category);
+
+      item.innerHTML =
+        '<label class="task-check">' +
+          '<input type="checkbox" aria-label="Mark complete">' +
+          '<div class="box"><i class="fa-solid fa-check"></i></div>' +
+        '</label>' +
+        '<label class="task-label">' + escapeHTML(text) + '</label>' +
+        '<span class="task-tag tag-' + category + '">' + capitalize(category) + '</span>' +
+        '<button class="task-edit" type="button" aria-label="Edit task"><i class="fa-solid fa-pen"></i></button>' +
+        '<button class="task-del" type="button" aria-label="Delete task"><i class="fa-solid fa-xmark"></i></button>';
+
+      var checkbox = item.querySelector('.task-check input');
+      checkbox.addEventListener('change', function() {
+        updateStats();
+        if (this.checked) {
+          showToast('Task completed', 'fa-circle-check');
+        }
+      });
+
+      var editBtn = item.querySelector('.task-edit');
+      editBtn.addEventListener('click', function() {
+        startEditing(item);
+      });
+
+      var label = item.querySelector('.task-label');
+      label.addEventListener('dblclick', function(e) {
+        e.preventDefault();
+        startEditing(item);
+      });
+
+      var delBtn = item.querySelector('.task-del');
+      delBtn.addEventListener('click', function() {
+        deleteTask(item);
+      });
+
+      var pos = findInsertPosition(category);
+      if (pos.before) {
+        taskList.insertBefore(item, pos.before);
+      } else if (pos.after) {
+        if (pos.after.nextSibling) {
+          taskList.insertBefore(item, pos.after.nextSibling);
+        } else {
+          taskList.appendChild(item);
+        }
+      } else {
+        taskList.appendChild(item);
+      }
+
+      setTimeout(function() {
+        item.classList.remove('entering');
+      }, 400);
+
+      updateStats();
+    }
+
+    /* ==============================================================
+       CORE: Start Editing — Inline edit mode for a task.
+       =============================================================== */
+    function startEditing(item) {
+      if (item.classList.contains('editing')) return;
+      if (item.classList.contains('pending-delete')) return;
+
+      var checkbox = item.querySelector('.task-check input');
+      if (checkbox && checkbox.checked) return;
+
+      var label = item.querySelector('.task-label');
+      var originalText = label.textContent;
+
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'task-edit-input';
+      input.value = originalText;
+      input.maxLength = 200;
+      input.setAttribute('aria-label', 'Edit task description');
+
+      var isSaving = false;
+
+      function saveEdit() {
+        if (isSaving) return;
+        isSaving = true;
+        var newText = input.value.trim();
+        if (!newText) newText = originalText;
+        label.textContent = newText;
+        if (input.parentNode) input.parentNode.removeChild(input);
+        item.classList.remove('editing');
+        if (newText !== originalText) {
+          showToast('Task updated', 'fa-pen-to-square');
+        }
+      }
+
+      function cancelEdit() {
+        if (isSaving) return;
+        isSaving = true;
+        label.textContent = originalText;
+        if (input.parentNode) input.parentNode.removeChild(input);
+        item.classList.remove('editing');
+      }
+
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelEdit();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          input.blur();
+        }
+      });
+
+      input.addEventListener('blur', function() {
+        setTimeout(function() { saveEdit(); }, 50);
+      });
+
+      item.classList.add('editing');
+      label.parentNode.insertBefore(input, label.nextSibling);
+      input.focus();
+      input.select();
+    }
+
+    /* ==============================================================
+       CORE: Delete Task — Shows the confirmation modal with "Delete" and
+       "Don't Delete" buttons. The task is NOT removed until the user
+       explicitly confirms by clicking "Delete". If they click "Don't Delete"
+       (or close the modal any other way), the task stays intact.
+       
+       FLOW:
+       1. Add .pending-delete class to visually dim the task and
+          disable all interactions on it
+       2. Call showDeleteAlert() with the task name and item reference
+       3. The modal handles the user's choice:
+          - "Don't Delete" → remove .pending-delete, close modal
+          - "Delete" → animate out, wait, remove from DOM, update stats
+       
+       WHY THIS APPROACH:
+       The task remains in the DOM the entire time the modal is open.
+       This ensures the user can see which task they're about to delete,
+       even though it's visually dimmed. Only after explicit confirmation
+       does the task actually get removed.
+       =============================================================== */
+    function deleteTask(item) {
+      /* Don't allow delete if the task is already pending deletion from
+         another click or if it's being edited */
+      if (item.classList.contains('pending-delete')) return;
+      if (item.classList.contains('editing')) return;
+
+      /* Cancel any active editing before proceeding */
+      if (item.classList.contains('editing')) {
+        var editInput = item.querySelector('.task-edit-input');
+        if (editInput && editInput.parentNode) {
+          editInput.parentNode.removeChild(editInput);
+        }
+        item.classList.remove('editing');
+      }
+
+      /* Capture the task name BEFORE adding pending state (CSS dims the text) */
+      var label = item.querySelector('.task-label');
+      var taskName = label ? label.textContent : 'Unknown task';
+
+      /* Dim the task and disable interactions while the modal is open */
+      item.classList.add('pending-delete');
+
+      /* Show the confirmation modal with both the task name and the
+         item reference (needed so the modal buttons can access it) */
+      showDeleteAlert(taskName, item);
+    }
+
+    /* ==============================================================
+       HELPER: Clean Up Dividers — Remove empty section headings.
+       =============================================================== */
+    function cleanUpDividers(category) {
+      var remaining = taskList.querySelectorAll('.task-item[data-cat="' + category + '"]');
+      if (remaining.length === 0) {
+        var dividers = taskList.querySelectorAll('.section-label');
+        for (var i = 0; i < dividers.length; i++) {
+          if (dividers[i].textContent.trim().toLowerCase() === category) {
+            if (dividers[i].parentNode) {
+              dividers[i].parentNode.removeChild(dividers[i]);
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    /* ==============================================================
+       EVENT: Form Submit — Add a new task.
+       =============================================================== */
+    addForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var text = taskInput.value.trim();
+
+      if (!text) {
+        taskInput.style.animation = 'none';
+        taskInput.offsetHeight;
+        taskInput.style.animation = 'shake 0.35s ease';
+        taskInput.focus();
+        return;
+      }
+
+      var category = getSelectedCategory();
+      insertTask(text, category);
+      taskInput.value = '';
+      taskInput.focus();
+      showToast('Task added to ' + capitalize(category), 'fa-circle-plus');
+    });
+
+    /* ==============================================================
+       EVENT: Category Chip Click — Toggle selection.
+       =============================================================== */
+    for (var c = 0; c < chips.length; c++) {
+      (function(chip) {
+        chip.addEventListener('click', function() {
+          for (var j = 0; j < chips.length; j++) {
+            chips[j].classList.remove('selected');
+            chips[j].setAttribute('aria-checked', 'false');
+          }
+          chip.classList.add('selected');
+          chip.setAttribute('aria-checked', 'true');
+        });
+      })(chips[c]);
+    }
+
+    /* ==============================================================
+       EVENT: Wire up pre-existing task buttons.
+       =============================================================== */
+    var existingEditBtns = taskList.querySelectorAll('.task-edit');
+    for (var e = 0; e < existingEditBtns.length; e++) {
+      (function(btn) {
+        btn.addEventListener('click', function() {
+          var item = btn.closest('.task-item');
+          if (item) startEditing(item);
+        });
+      })(existingEditBtns[e]);
+    }
+
+    var existingLabels = taskList.querySelectorAll('.task-label');
+    for (var l = 0; l < existingLabels.length; l++) {
+      (function(lbl) {
+        lbl.addEventListener('dblclick', function(ev) {
+          ev.preventDefault();
+          var item = lbl.closest('.task-item');
+          if (item) startEditing(item);
+        });
+      })(existingLabels[l]);
+    }
+
+    var existingDelBtns = taskList.querySelectorAll('.task-del');
+    for (var d = 0; d < existingDelBtns.length; d++) {
+      (function(btn) {
+        btn.addEventListener('click', function() {
+          var item = btn.closest('.task-item');
+          if (item) deleteTask(item);
+        });
+      })(existingDelBtns[d]);
+    }
+
+    var existingCheckboxes = taskList.querySelectorAll('.task-check input');
+    for (var cb = 0; cb < existingCheckboxes.length; cb++) {
+      (function(checkbox) {
+        checkbox.addEventListener('change', function() {
+          updateStats();
+          if (checkbox.checked) {
+            showToast('Task completed', 'fa-circle-check');
+          }
+        });
+      })(existingCheckboxes[cb]);
+    }
+
+    /* Initialize stats on page load */
+    updateStats();
+  </script>
+
+</body>
+</html>
